@@ -58,19 +58,21 @@ The initial workspace was empty: no source files, project configuration or exist
     ├── vite.config.ts
     ├── tsconfig.json
     └── src/
-        ├── main.tsx
+        ├── main.tsx                # React entry point and global stylesheet imports
         ├── app/
-        │   ├── App.tsx
-        │   └── routes.tsx
-        ├── api/                    # typed fetch client and endpoint functions
-        ├── auth/                   # selected demo-user context / role guards
-        ├── components/             # shared UI, status, money and form controls
+        │   └── App.tsx             # app-level state coordination and page composition
+        ├── api/
+        │   ├── client.ts           # typed HTTP requests and error parsing
+        │   └── types.ts            # API contracts shared by frontend modules
+        ├── components/
+        │   ├── layout/             # application shell and navigation
+        │   └── ui/                 # reusable controls and status presentation
         ├── features/
-        │   ├── employee/           # list, claim editor, detail/outcome
-        │   └── approver/           # inbox, review detail/history
-        ├── styles/
-        │   └── global.css
-        └── types/
+        │   ├── auth/               # demo-user login and session hook
+        │   ├── claims/             # claim list, editor, review, detail and history
+        │   └── dashboard/          # role-aware overview and metrics
+        ├── styles/                 # base, layout, feature, overlay and responsive CSS
+        └── utils/                  # shared date, money and status formatting
 ```
 
 Backend tests use a temporary SQLite database and FastAPI `TestClient`, with dependency overrides rather than touching a developer's local database. `backend/app/services` owns the business workflows; route modules should not implement transaction or transition logic. On the frontend, role-aware navigation is for usability only; every backend operation independently checks the current user and role.

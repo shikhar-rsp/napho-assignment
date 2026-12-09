@@ -26,6 +26,7 @@ Build an employee reimbursement application with a React, Vite and TypeScript fr
 - On REJECTED → SUBMITTED resubmission, preserve all events, set `submitted_at`, clear `reviewed_at`, increment `version`, and append `RESUBMITTED`. Editing a rejected claim leaves it REJECTED.
 - Use migrations (Alembic) for schema changes after initial setup; do not rely on ad hoc production schema mutation.
 - Keep frontend API calls in a typed client module and role-aware pages/components separate from domain-specific formatting and presentation.
+- Keep `App.tsx` as an application coordinator. Put reusable controls and layout in `components/`, role/domain flows in `features/`, shared data-loading logic in feature hooks, and formatting helpers in `utils/`. Group global styles by layout, dashboard, claims, overlays and responsive behavior instead of growing one application stylesheet indefinitely.
 - Store dates as timezone-aware UTC timestamps. Display them in the browser's local timezone. Use ISO 8601 in the API.
 - Seed a small, deterministic set of demo employees and approvers for local use; document the demo identities and startup commands.
 - Add automated tests for authorization, lifecycle transitions, partial approval, stale versions, atomic event history, and monetary boundaries. Do not weaken a business rule merely to make a test pass.

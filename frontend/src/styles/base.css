@@ -1,0 +1,34 @@
+:root {
+  font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  color:#222b3b;
+  background:#f6f7f9;
+  font-synthesis:none;
+  text-rendering:optimizeLegibility;
+  font-optical-sizing:auto;
+  font-weight:400;
+  --ink:#202939;
+  --muted:#7a8493;
+  --line:#e8ebef;
+  --green:#20785d;
+  --accent:#24664f;
+  --surface:#fff
+}
+* {
+  box-sizing:border-box
+}
+body {
+  margin:0;
+  min-width:320px;
+  min-height:100vh;
+  font-size:15px
+}
+button,input,textarea {
+  font:inherit
+}
+button {
+  cursor:pointer
+}
+button:disabled {
+  cursor:wait;
+  opacity:.65
+}

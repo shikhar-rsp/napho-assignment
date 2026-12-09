@@ -5,9 +5,10 @@ This document records the implementation choices in the current Napho assignment
 ## Application structure
 
 - The backend is divided into FastAPI route modules, Pydantic schemas, SQLAlchemy models, database/dependency setup, and claim services. Routes handle HTTP input/output; services own authorization, validation that depends on persisted state, transitions and transactions.
-- The frontend keeps typed HTTP requests in `frontend/src/api/` and the role-aware application and reusable view components in `frontend/src/app/App.tsx`. Styling is centralized in `frontend/src/style.css` and uses CSS breakpoints instead of a component framework.
+- The frontend separates app composition (`app/`), API contracts/client (`api/`), shared shell and controls (`components/`), and authentication, claim and dashboard flows (`features/`). Session and claim-loading effects live in feature hooks; money/date/status presentation lives in `utils/claimFormat.ts`.
+- Global CSS is grouped under `frontend/src/styles/` by base rules, layout, dashboard, claims, authentication, overlays and responsive behavior. CSS breakpoints support adaptive layouts without adding a component framework.
 - Vite proxies `/api` to `http://127.0.0.1:8000` during local development. The browser client uses `/api/v1` as its API base path; `VITE_API_BASE_URL` can override it.
-- React Router and a global state library were not added: the assignment has a small number of role views and uses local component state for the selected user, lists, editor and detail panel.
+- React Router and a global state library were not added: the assignment has a small number of role views and uses local state coordinated by the app, with data-loading concerns isolated in feature hooks.
 
 ## Persistence and relationships
 

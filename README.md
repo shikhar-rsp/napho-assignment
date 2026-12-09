@@ -11,6 +11,30 @@ This is an interview/demo application. It is **not production-ready**: login is 
 - **Database and migrations:** SQLite and Alembic
 - **Backend tests:** Pytest and FastAPI TestClient
 
+## Project structure
+
+```text
+backend/app/
+  api/routes/       FastAPI route handlers
+  core/             settings, domain enums and errors
+  db/               SQLAlchemy setup and demo-user seeding
+  models/           SQLAlchemy entities and relationships
+  schemas/          Pydantic request and response contracts
+  services/         claim authorization, validation and lifecycle transactions
+backend/alembic/    versioned SQLite schema migrations
+backend/tests/      isolated API and business-rule tests
+frontend/src/
+  app/              application composition and orchestration
+  api/              typed API client and response/request types
+  components/       shared layout and UI components
+  features/         auth, claims and dashboard modules
+  styles/           grouped global, feature and responsive styles
+  utils/            money, date and status formatting
+docs/               implementation plan and technical decisions
+```
+
+The frontend keeps application coordination in `app/`, reusable presentation in `components/`, and role/domain workflows in `features/`. Session and claim-loading effects live in feature hooks. The API client and display formatting are kept outside view components. The backend uses the same separation between HTTP routing, schemas, persistence models and service workflows.
+
 ## Prerequisites
 
 - Python 3.11 or newer

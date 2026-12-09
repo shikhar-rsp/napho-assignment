@@ -1,0 +1,250 @@
+.page-heading {
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  margin-bottom:26px
+}
+.eyebrow {
+  color:#839082;
+  font-size:9px;
+  letter-spacing:1.3px;
+  font-weight:700
+}
+.page-heading h1 {
+  font-family:Manrope,sans-serif;
+  font-size:25px;
+  letter-spacing:-.8px;
+  margin:6px 0 5px;
+  color:#232d3a
+}
+.page-heading p {
+  font-size:12px;
+  color:#87909c;
+  margin:0
+}
+.button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  border-radius:7px;
+  padding:10px 14px;
+  font-size:12px;
+  font-weight:700;
+  transition:background .15s,border-color .15s
+}
+.button-primary {
+  background:#27684f;
+  border:1px solid #27684f;
+  color:#fff;
+  box-shadow:0 1px 2px #132e2015
+}
+.button-primary:hover {
+  background:#1e5942
+}
+.button-plain {
+  background:#fff;
+  border:1px solid #dfe4e7;
+  color:#566171
+}
+.button-plain:hover {
+  background:#f6f8f8
+}
+.button-danger {
+  background:white;
+  border:1px solid #edcfc9;
+  color:#a34c3e
+}
+.button-danger:hover {
+  background:#fff7f5
+}
+.button-small {
+  padding:8px 11px;
+  font-size:11px
+}
+.welcome-banner {
+  height:156px;
+  overflow:hidden;
+  position:relative;
+  background:#f0f4f1;
+  border:1px solid #e8ede9;
+  border-radius:11px;
+  padding:25px 28px;
+  margin-bottom:30px
+}
+.welcome-copy {
+  position:relative;
+  z-index:2
+}
+.welcome-date {
+  font-size:10px;
+  color:#78877e;
+  font-weight:600
+}
+.welcome-copy h2 {
+  font:700 21px Manrope,sans-serif;
+  letter-spacing:-.5px;
+  margin:9px 0 4px;
+  color:#2c3b34
+}
+.welcome-copy p {
+  font-size:12px;
+  color:#78847d;
+  margin:0
+}
+.welcome-art {
+  position:absolute;
+  right:80px;
+  top:-55px;
+  width:265px;
+  height:265px
+}
+.art-ring {
+  position:absolute;
+  border:1px solid #dbe6de;
+  border-radius:50%;
+  width:245px;
+  height:245px;
+  left:10px;
+  top:10px
+}
+.art-ring-two {
+  width:184px;
+  height:184px;
+  left:41px;
+  top:40px;
+  border-color:#d3e0d7
+}
+.art-paper {
+  position:absolute;
+  width:89px;
+  height:108px;
+  background:#fff;
+  border:1px solid #e5ebe7;
+  border-radius:7px;
+  left:88px;
+  top:68px;
+  box-shadow:0 10px 24px #36523f14;
+  transform:rotate(7deg);
+  padding:14px
+}
+.art-paper span {
+  font:700 24px Georgia;
+  color:#347459
+}
+.art-paper i {
+  height:4px;
+  border-radius:4px;
+  background:#edf0ee;
+  display:block;
+  margin-top:9px;
+  width:55px
+}
+.art-paper i:nth-of-type(2) {
+  width:41px
+}
+.art-paper i:nth-of-type(3) {
+  width:47px
+}
+.art-check {
+  position:absolute;
+  left:158px;
+  top:131px;
+  background:#397d60;
+  color:white;
+  width:27px;
+  height:27px;
+  border-radius:50%;
+  display:grid;
+  place-items:center;
+  border:3px solid #f0f4f1
+}
+.section-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin:0 0 14px
+}
+.section-heading h2 {
+  font:700 14px Manrope,sans-serif;
+  color:#2d3745;
+  margin:0 0 4px;
+  letter-spacing:-.15px
+}
+.section-heading p {
+  font-size:11px;
+  color:#9199a3;
+  margin:0
+}
+.text-button {
+  background:transparent;
+  border:0;
+  color:#377556;
+  font-size:11px;
+  font-weight:700
+}
+.text-button span {
+  font-size:15px;
+  padding-left:5px
+}
+.metric-grid {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:12px;
+  margin-bottom:34px
+}
+.metric-card {
+  background:#fff;
+  border:1px solid var(--line);
+  border-radius:9px;
+  padding:14px 15px;
+  min-width:0
+}
+.metric-top {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  color:#7c8693;
+  font-size:10px;
+  white-space:nowrap
+}
+.metric-card>strong {
+  display:block;
+  font:700 24px Manrope,sans-serif;
+  letter-spacing:-.8px;
+  margin:11px 0 3px;
+  color:#2b3543;
+  overflow:hidden;
+  text-overflow:ellipsis
+}
+.metric-card>small {
+  font-size:9px;
+  color:#9ca4ae
+}
+.metric-icon {
+  width:28px;
+  height:28px;
+  border-radius:8px;
+  display:grid;
+  place-items:center
+}
+.metric-slate {
+  background:#eff1f4;
+  color:#657181
+}
+.metric-amber {
+  background:#fbf3e5;
+  color:#b8832f
+}
+.metric-green {
+  background:#eaf4ee;
+  color:#3c805e
+}
+.metric-red {
+  background:#faefed;
+  color:#bb6353
+}
+.metric-blue {
+  background:#edf2f7;
+  color:#5e7896
+}
