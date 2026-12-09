@@ -31,6 +31,27 @@ def test_create_detail_and_required_fields(client):
     assert "metadata" in detail.json()["events"][0]
 
 
+def test_draft_can_be_edited_without_changing_its_status(client):
+    http, _ = client
+    claim = create_claim(http)
+    updated = http.patch(
+        f"/api/v1/claims/{claim['id']}",
+        headers=employee_headers(),
+        json={
+            "expected_version": claim["version"],
+            "title": "Updated taxi claim",
+            "merchant": "City Cabs",
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["title"] == "Updated taxi claim"
+    assert updated.json()["merchant"] == "City Cabs"
+    assert updated.json()["status"] == "DRAFT"
+    assert updated.json()["version"] == claim["version"] + 1
+    events = http.get(f"/api/v1/claims/{claim['id']}/events", headers=employee_headers()).json()
+    assert [event["action"] for event in events] == ["CLAIM_CREATED", "CLAIM_UPDATED"]
+
+
 def test_rejection_edit_and_resubmit_preserve_history(client):
     http, _ = client
     claim = create_claim(http)

@@ -4,21 +4,19 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
 
-from app.core.enums import UserRole
 from app.db.base import Base
+from app.db.seed import seed_demo_users
 from app.db.session import get_db
 from app.main import app
-from app.models.user import User
 
 
 @pytest.fixture
-def client() -> Generator[tuple[TestClient, sessionmaker[Session]], None, None]:
+def client(monkeypatch, tmp_path) -> Generator[tuple[TestClient, sessionmaker[Session]], None, None]:
+    database_path = tmp_path / "isolated-tests.sqlite3"
     test_engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
+        f"sqlite:///{database_path}",
+        connect_args={"check_same_thread": False, "timeout": 5},
     )
 
     @event.listens_for(test_engine, "connect")
@@ -30,18 +28,16 @@ def client() -> Generator[tuple[TestClient, sessionmaker[Session]], None, None]:
     Base.metadata.create_all(test_engine)
     TestingSession = sessionmaker(bind=test_engine, autoflush=False, expire_on_commit=False, class_=Session)
     with TestingSession() as db:
-        db.add_all([
-            User(id=1, name="Shikhar", email="shikhar@test.example", role=UserRole.EMPLOYEE),
-            User(id=2, name="Rahul", email="rahul@test.example", role=UserRole.EMPLOYEE),
-            User(id=3, name="Admin", email="admin@test.example", role=UserRole.APPROVER),
-        ])
-        db.commit()
+        seed_demo_users(db)
 
     def override_get_db():
         with TestingSession() as db:
             yield db
 
     app.dependency_overrides[get_db] = override_get_db
+    # API startup normally seeds the configured development database. Tests
+    # provide their own isolated schema and users, so prevent that side effect.
+    monkeypatch.setattr("app.main.initialize_database", lambda: None)
     try:
         with TestClient(app) as test_client:
             yield test_client, TestingSession
