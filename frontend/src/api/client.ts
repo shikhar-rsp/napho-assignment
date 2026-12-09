@@ -1,4 +1,4 @@
-import type { Claim, ClaimDetail, ClaimEvent, ClaimInput, ClaimStatus, Page, User } from './types'
+import type { Claim, ClaimDetail, ClaimInput, ClaimStatus, Page, User } from './types'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1'
 export class ApiError extends Error {
@@ -53,7 +53,6 @@ export const api = {
   approvals: (id: number, status: ClaimStatus = 'SUBMITTED') => allPages<Claim>(`/approvals?status=${status}`, id),
   approvalHistory: (id: number) => allPages<Claim>('/approvals/history', id),
   detail: (id: number, claimId: number) => request<ClaimDetail>(`/claims/${claimId}`, id),
-  events: (id: number, claimId: number) => request<ClaimEvent[]>(`/claims/${claimId}/events`, id),
   create: (id: number, input: ClaimInput) => request<Claim>('/claims', id, { method: 'POST', body: JSON.stringify(input) }),
   update: (id: number, claimId: number, version: number, input: Partial<ClaimInput>) => request<Claim>(`/claims/${claimId}`, id, { method: 'PATCH', body: JSON.stringify({ ...input, expected_version: version }) }),
   remove: (id: number, claimId: number, version: number) => request(`/claims/${claimId}`, id, { method: 'DELETE', body: JSON.stringify({ expected_version: version }) }),

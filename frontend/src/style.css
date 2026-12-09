@@ -22,7 +22,7 @@ body {
   min-height:100vh;
   font-size:15px
 }
-button,input,textarea,select {
+button,input,textarea {
   font:inherit
 }
 button {
@@ -146,15 +146,6 @@ button:disabled {
   line-height:1.5;
   margin:5px 0 10px
 }
-.help-card a {
-  font-size:11px;
-  color:#28694f;
-  font-weight:700;
-  text-decoration:none
-}
-.help-card a span {
-  margin-left:4px
-}
 .sidebar-foot {
   border-top:1px solid #f0f1f3;
   padding:16px 10px 0;
@@ -217,24 +208,6 @@ button:disabled {
 .icon-button:hover {
   background:#f0f3f4;
   color:#293747
-}
-.notification-button {
-  position:relative
-}
-.notification-button i {
-  position:absolute;
-  width:6px;
-  height:6px;
-  background:#d27957;
-  border:1px solid white;
-  border-radius:50%;
-  top:7px;
-  right:7px
-}
-.topbar-divider {
-  height:28px;
-  width:1px;
-  background:var(--line)
 }
 .account-wrap {
   position:relative
@@ -616,11 +589,13 @@ button:disabled {
   border-bottom:1px solid var(--line);
   display:flex;
   align-items:center;
-  justify-content:space-between;
+  justify-content:flex-start;
   gap:12px
 }
 .search-field {
-  width:min(355px,55%);
+  width:auto;
+  flex:1 1 320px;
+  max-width:480px;
   height:34px;
   display:flex;
   align-items:center;
@@ -654,14 +629,90 @@ button:disabled {
   padding:2px 5px;
   border-radius:3px
 }
-.list-toolbar>select {
-  border:1px solid #e5e8eb;
-  background:white;
-  color:#5b6573;
-  height:34px;
+.dropdown-control {
+  position:relative;
+  min-width:0
+}
+.dropdown-trigger {
+  width:100%;
+  min-width:0;
+  height:38px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  border:1px solid #e0e5e7;
   border-radius:6px;
-  padding:0 27px 0 9px;
-  font-size:10px
+  padding:0 10px;
+  background:#fff;
+  color:#46515f;
+  text-align:left;
+  font-size:12px
+}
+.dropdown-trigger:hover,
+.dropdown-trigger[aria-expanded="true"] {
+  border-color:#a7c5b4;
+  background:#fcfdfc
+}
+.dropdown-trigger:focus-visible {
+  outline:2px solid #9abcaa;
+  outline-offset:2px
+}
+.dropdown-trigger>span {
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap
+}
+.dropdown-trigger>svg {
+  flex:none;
+  color:#828d99
+}
+.filter-dropdown {
+  flex:0 0 168px
+}
+.list-toolbar .dropdown-trigger {
+  height:34px;
+  border-color:#e5e8eb;
+  color:#5b6573;
+  font-size:11px
+}
+.category-dropdown {
+  width:100%
+}
+.dropdown-menu {
+  position:fixed;
+  z-index:1000;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  padding:5px;
+  border:1px solid #e2e7e4;
+  border-radius:8px;
+  background:#fff;
+  box-shadow:0 12px 32px #1b2d241f
+}
+.dropdown-option {
+  display:block;
+  width:100%;
+  min-height:38px;
+  border:0;
+  border-radius:5px;
+  padding:8px 10px;
+  background:transparent;
+  color:#46515f;
+  text-align:left;
+  font-size:12px
+}
+.dropdown-option:hover,
+.dropdown-option:focus-visible {
+  outline:0;
+  background:#f2f6f3
+}
+.dropdown-option.selected {
+  background:#edf5f0;
+  color:#28664d;
+  font-weight:700
 }
 .table-wrap {
   overflow-x:auto
@@ -1121,7 +1172,7 @@ td {
   font-weight:400;
   color:#99a1aa
 }
-.form-field input,.form-field textarea,.form-field select {
+.form-field input,.form-field textarea {
   width:100%;
   border:1px solid #e0e5e7;
   border-radius:6px;
@@ -1135,7 +1186,7 @@ td {
   resize:vertical;
   line-height:1.5
 }
-.form-field input:focus,.form-field textarea:focus,.form-field select:focus {
+.form-field input:focus,.form-field textarea:focus {
   border-color:#99bfaa;
   box-shadow:0 0 0 2px #edf5ef
 }
@@ -1565,9 +1616,10 @@ td {
     width:100%;
     flex:1 1 100%
   }
-  .list-toolbar>select {
+  .list-toolbar .filter-dropdown {
     flex:1 1 calc(50% - 8px);
-    max-width:none
+    max-width:none;
+    min-width:0
   }
   .topbar {
     padding:0 22px
@@ -1625,13 +1677,7 @@ td {
   .topbar-actions {
     gap:11px
   }
-  .notification-button {
-    display:none
-  }
-  .topbar-divider {
-    display:none
-  }
-  .account-copy {
+      .account-copy {
     display:none
   }
   .account-button {
@@ -1714,12 +1760,10 @@ td {
   .search-field kbd {
     display:none
   }
-  .list-toolbar>select {
+  .list-toolbar .filter-dropdown {
     flex:1 1 calc(50% - 8px);
     max-width:none;
-    min-width:0;
-    padding-right:22px;
-    font-size:11px
+    min-width:0
   }
   .table-footer {
     padding:0 13px
@@ -1785,9 +1829,6 @@ td {
   .modal-footer>.button {
     flex:1 1 auto
   }
-  .notification-button {
-    display:none
-  }
 
 }
 
@@ -1849,7 +1890,7 @@ td {
   .section-heading p {
     font-size:12px
   }
-  .list-toolbar>select,
+  .list-toolbar .dropdown-trigger,
   .search-field input {
     font-size:12px
   }
@@ -1942,8 +1983,7 @@ td {
     font-size:11px
   }
   .form-field input,
-  .form-field textarea,
-  .form-field select {
+  .form-field textarea {
     font-size:12px
   }
 }
