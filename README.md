@@ -1,6 +1,6 @@
 # Napho Reimbursement Management System
 
-Napho's reimbursement assignment. The backend provides SQLite persistence, typed SQLAlchemy models and Pydantic schemas, Alembic migrations, deterministic demo users, health/user endpoints, and employee and approver claim workflows. The frontend remains a minimal React + Vite + TypeScript scaffold; the dashboard is not implemented yet.
+Napho's reimbursement assignment. The backend provides SQLite persistence, typed SQLAlchemy models and Pydantic schemas, Alembic migrations, deterministic demo users, health/user endpoints, and employee and approver claim workflows. The frontend is a React + Vite + TypeScript application for employees and approvers, backed by the versioned API.
 
 ## Requirements
 
@@ -51,7 +51,7 @@ npm install
 npm run dev
 ```
 
-Vite serves the scaffold at `http://127.0.0.1:5173`.
+Vite serves the application at `http://127.0.0.1:5173`. Its `/api` development proxy forwards requests to the backend at `http://127.0.0.1:8000`; start the backend first. The frontend uses only `/api/v1` routes and sends the selected demo user's ID as `X-Demo-User-Id` on authenticated requests.
 
 ## Current foundation
 
@@ -61,4 +61,5 @@ Vite serves the scaffold at `http://127.0.0.1:5173`.
 - SQLAlchemy and Pydantic schemas for the specified entities.
 - Alembic owns schema creation; apply migrations with `alembic upgrade head` before starting the API.
 - App startup seeds demo users idempotently. Reusable `get_db` SQLAlchemy session dependency and `X-Demo-User-Id` identity dependency support the basic user endpoint.
-- The frontend dashboard is not implemented in this milestone.
+- Demo-user selection and account switching are available for Shikhar, Rahul and Admin.
+- Employees can create, edit, submit, soft-delete and view claims and their event history. Approvers can review the submitted queue, partially approve or reject claims, view review history and mark approved claims paid.
