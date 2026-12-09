@@ -10,11 +10,25 @@ async function request<T>(path: string, userId?: number, init: RequestInit = {})
   const selectedId = userId ?? (typeof localStorage === 'undefined' ? null : localStorage.getItem('napho-demo-user'))
   if (selectedId !== undefined && selectedId !== null) headers.set('X-Demo-User-Id', String(selectedId))
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
-  const response = await fetch(`${API_BASE}${path}`, { ...init, headers })
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}${path}`, { ...init, headers })
+  } catch {
+    throw new ApiError(0, 'Cannot reach the Napho API. Start the backend at http://127.0.0.1:8000 and retry.')
+  }
   const data: unknown = response.status === 204 ? null : await response.json().catch(() => null)
   if (!response.ok) {
     const detail = (data as { detail?: unknown } | null)?.detail
-    const message = typeof detail === 'string' ? detail : typeof detail === 'object' && detail && 'message' in detail ? String(detail.message) : `Request failed (${response.status})`
+    const message = typeof detail === 'string'
+      ? detail
+      : Array.isArray(detail)
+        ? detail.map((issue) => {
+            if (typeof issue !== 'object' || issue === null) return String(issue)
+            const item = issue as { loc?: unknown[]; msg?: unknown }
+            const field = item.loc?.at(-1)
+            return `${typeof field === 'string' ? `${field}: ` : ''}${String(item.msg ?? 'Invalid value')}`
+          }).join('; ')
+        : typeof detail === 'object' && detail && 'message' in detail ? String(detail.message) : `Request failed (${response.status})`
     const version = typeof detail === 'object' && detail && 'current_version' in detail ? Number(detail.current_version) : undefined
     throw new ApiError(response.status, message, version)
   }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowDownUp, Bell, Check, ChevronDown, CircleDollarSign, Clock3, FilePlus2, FileText, LayoutDashboard, LogOut, Menu, Search, ShieldCheck, X } from 'lucide-react'
 import { api, ApiError } from '../api/client'
 import type { Claim, ClaimDetail, ClaimInput, ClaimStatus, User } from '../api/types'
@@ -17,6 +17,7 @@ function App() {
   const [claims, setClaims] = useState<Claim[]>([])
   const [history, setHistory] = useState<Claim[]>([])
   const [busy, setBusy] = useState(false)
+  const [loadingData, setLoadingData] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
@@ -25,6 +26,7 @@ function App() {
   const [detail, setDetail] = useState<ClaimDetail | null>(null)
   const [editor, setEditor] = useState<Claim | 'new' | null>(null)
   const [accountMenu, setAccountMenu] = useState(false)
+  const [switchingUser, setSwitchingUser] = useState(false)
   const [mobileMenu, setMobileMenu] = useState(false)
   const [refreshToken, setRefreshToken] = useState(0)
 
@@ -37,20 +39,31 @@ function App() {
     }).catch((e: Error) => setLoginError(e.message)).finally(() => setLoadingUsers(false))
   }, [])
 
-  const load = useCallback(async () => {
-    if (!user) return
-    setBusy(true); setError('')
-    try {
-      if (user.role === 'EMPLOYEE') {
-        const result = await api.mine(user.id)
-        setClaims(result.items); setHistory([])
-      } else {
-        const [queue, reviewed] = await Promise.all([api.approvals(user.id), api.approvalHistory(user.id)])
-        setClaims(queue.items); setHistory(reviewed.items)
+  useEffect(() => {
+    let active = true
+    if (!user) {
+      setClaims([]); setHistory([]); setLoadingData(false)
+      return () => { active = false }
+    }
+    setLoadingData(true); setError('')
+    const loadCurrentUser = async () => {
+      try {
+        if (user.role === 'EMPLOYEE') {
+          const result = await api.mine(user.id)
+          if (active) { setClaims(result.items); setHistory([]) }
+        } else {
+          const [queue, reviewed] = await Promise.all([api.approvals(user.id), api.approvalHistory(user.id)])
+          if (active) { setClaims(queue.items); setHistory(reviewed.items) }
+        }
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : 'Could not load claims.')
+      } finally {
+        if (active) setLoadingData(false)
       }
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not load claims.') } finally { setBusy(false) }
-  }, [user])
-  useEffect(() => { void load() }, [load, refreshToken])
+    }
+    void loadCurrentUser()
+    return () => { active = false }
+  }, [user, refreshToken])
 
   const allClaims = useMemo(() => user?.role === 'APPROVER' ? [...claims, ...history.filter((item) => !claims.some((claim) => claim.id === item.id))] : claims, [user, claims, history])
   const filtered = useMemo(() => allClaims.filter((claim) => (filter === 'ALL' || claim.status === filter) && (employeeFilter === 'ALL' || claim.employee_name === employeeFilter) && (!query || `${claim.title} ${claim.id} ${claim.employee_name}`.toLowerCase().includes(query.toLowerCase()))), [allClaims, filter, employeeFilter, query])
@@ -62,16 +75,31 @@ function App() {
   const mutate = async (work: () => Promise<unknown>, message?: string) => {
     setBusy(true); setError(''); setNotice('')
     try { await work(); setDetail(null); setEditor(null); setRefreshToken((n) => n + 1); setNotice(message || 'Action completed successfully. Your claims have been refreshed.') }
-    catch (e) { setError(e instanceof ApiError && e.status === 409 ? `${e.message}${e.currentVersion ? ` (Current version: ${e.currentVersion})` : ''}` : e instanceof Error ? e.message : 'Action failed.') }
+    catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        setRefreshToken((n) => n + 1)
+        if (detail && user) void api.detail(user.id, detail.id).then(setDetail).catch(() => setDetail(null))
+        if (editor) setEditor(null)
+        setError(`${e.message}${e.currentVersion ? ` (Current version: ${e.currentVersion})` : ''}. The latest claims are being loaded; reopen the claim before retrying.`)
+      } else setError(e instanceof Error ? e.message : 'Action failed.')
+    }
     finally { setBusy(false) }
   }
   const choose = async (selected: User) => {
+    if (switchingUser) return
+    setSwitchingUser(true)
     setLoginError('')
-    try { const current = await api.me(selected.id); localStorage.setItem('napho-demo-user', String(current.id)); setUser(current); setTab('overview'); setAccountMenu(false) }
+    try {
+      const current = await api.me(selected.id)
+      localStorage.setItem('napho-demo-user', String(current.id))
+      setClaims([]); setHistory([]); setDetail(null); setEditor(null); setError(''); setNotice('')
+      setUser(current); setTab('overview'); setFilter('ALL'); setEmployeeFilter('ALL'); setQuery(''); setAccountMenu(false)
+    }
     catch (e) { setLoginError(e instanceof Error ? e.message : 'Could not select this account.') }
+    finally { setSwitchingUser(false) }
   }
 
-  if (!user) return <Login users={users} loading={loadingUsers} error={loginError} onChoose={(u) => void choose(u)} />
+  if (!user) return <Login users={users} loading={loadingUsers} busy={switchingUser} error={loginError} onChoose={(u) => void choose(u)} />
 
   const employee = user.role === 'EMPLOYEE'
   const summary = (status: ClaimStatus) => allClaims.filter((claim) => claim.status === status).length
@@ -92,9 +120,9 @@ function App() {
     </aside>
     {mobileMenu && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileMenu(false)}/>}
     <main className="main-area">
-      <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMobileMenu(true)} aria-label="Open menu"><Menu size={19}/></button><span className="breadcrumb">Workspace</span><span className="crumb-slash">/</span><span className="breadcrumb-current">{viewTitle}</span></div><div className="topbar-actions"><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18}/><i/></button><div className="topbar-divider"/><div className="account-wrap"><button className="account-button" onClick={() => setAccountMenu(!accountMenu)}><Avatar name={user.name}/><span className="account-copy"><strong>{user.name}</strong><small>{employee ? 'Employee' : 'Approver'}</small></span><ChevronDown size={15}/></button>{accountMenu && <div className="account-menu"><div className="account-menu-title">Switch demo account</div>{users.map((option) => <button key={option.id} onClick={() => void choose(option)}><Avatar name={option.name}/><span><b>{option.name}</b><small>{option.role === 'EMPLOYEE' ? 'Employee' : 'Approver'}</small></span>{option.id === user.id && <Check size={15} className="selected-check"/>}</button>)}<div className="menu-separator"/><button className="logout-item" onClick={() => { localStorage.removeItem('napho-demo-user'); setUser(null); setAccountMenu(false) }}><LogOut size={16}/> Sign out</button></div>}</div></div></header>
+      <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={() => setMobileMenu(true)} aria-label="Open menu"><Menu size={19}/></button><span className="breadcrumb">Workspace</span><span className="crumb-slash">/</span><span className="breadcrumb-current">{viewTitle}</span></div><div className="topbar-actions"><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18}/><i/></button><div className="topbar-divider"/><div className="account-wrap"><button className="account-button" onClick={() => setAccountMenu(!accountMenu)} disabled={switchingUser}><Avatar name={user.name}/><span className="account-copy"><strong>{user.name}</strong><small>{employee ? 'Employee' : 'Approver'}</small></span><ChevronDown size={15}/></button>{accountMenu && <div className="account-menu"><div className="account-menu-title">Switch demo account</div>{users.map((option) => <button key={option.id} disabled={switchingUser} onClick={() => void choose(option)}><Avatar name={option.name}/><span><b>{option.name}</b><small>{option.role === 'EMPLOYEE' ? 'Employee' : 'Approver'}</small></span>{option.id === user.id && <Check size={15} className="selected-check"/>}</button>)}<div className="menu-separator"/><button className="logout-item" disabled={switchingUser} onClick={() => { localStorage.removeItem('napho-demo-user'); setUser(null); setAccountMenu(false) }}><LogOut size={16}/> Sign out</button></div>}</div></div></header>
       <section className="page-content">
-        <div className="page-heading"><div><div className="eyebrow">{employee ? 'EMPLOYEE PORTAL' : 'FINANCE OPERATIONS'}</div><h1>{viewTitle}</h1><p>{employee ? 'Track, manage and submit your work expenses.' : 'Review employee expenses and manage reimbursements.'}</p></div>{employee && <button className="button button-primary" onClick={() => setEditor('new')}><FilePlus2 size={17}/> New claim</button>}</div>
+        <div className="page-heading"><div><div className="eyebrow">{employee ? 'EMPLOYEE PORTAL' : 'FINANCE OPERATIONS'}</div><h1>{viewTitle}</h1><p>{employee ? 'Track, manage and submit your work expenses.' : 'Review employee expenses and manage reimbursements.'}</p></div>{employee && <button className="button button-primary" disabled={busy} onClick={() => setEditor('new')}><FilePlus2 size={17}/> New claim</button>}</div>
         {error && <div className="alert-error" role="alert"><X size={17}/><span>{error}</span><button onClick={() => setError('')} aria-label="Dismiss error"><X size={16}/></button></div>}
         {notice && <div className="alert-success" role="status"><Check size={17}/><span>{notice}</span><button onClick={() => setNotice('')} aria-label="Dismiss message"><X size={16}/></button></div>}
         {tab === 'overview' && <>
@@ -105,9 +133,9 @@ function App() {
           ] : [
             ['Awaiting review', claims.length, <Clock3 size={18}/>, 'metric-amber'], ['Requested amount', money(pendingAmount), <CircleDollarSign size={18}/>, 'metric-slate'], ['Reviewed', history.length, <Check size={18}/>, 'metric-green'],
           ]).map(([label, value, icon, tone]) => <div className="metric-card" key={String(label)}><div className="metric-top"><span>{label}</span><span className={`metric-icon ${tone}`}>{icon}</span></div><strong>{value}</strong><small>{label === 'Awaiting review' ? 'Needs your attention' : label === 'Requested amount' ? 'Across pending requests' : 'Based on your claims'}</small></div>)}</div>
-          <ClaimList claims={filtered} loading={busy} employee={employee} employees={allClaims.map((claim) => claim.employee_name)} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} employeeFilter={employeeFilter} setEmployeeFilter={setEmployeeFilter} onOpen={openDetail} onEdit={setEditor} onCreate={() => setEditor('new')} onSubmit={(claim) => void mutate(() => api.submit(user.id, claim.id, claim.version))} onDelete={(claim) => { if (window.confirm(`Delete draft “${claim.title}”? This will move it out of your active claims.`)) void mutate(() => api.remove(user.id, claim.id, claim.version)) }} />
+          <ClaimList claims={filtered} loading={busy || loadingData} employee={employee} employees={allClaims.map((claim) => claim.employee_name)} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} employeeFilter={employeeFilter} setEmployeeFilter={setEmployeeFilter} onOpen={openDetail} onEdit={setEditor} onCreate={() => setEditor('new')} onSubmit={(claim) => void mutate(() => api.submit(user.id, claim.id, claim.version))} onDelete={(claim) => { if (window.confirm(`Delete draft “${claim.title}”? This will move it out of your active claims.`)) void mutate(() => api.remove(user.id, claim.id, claim.version)) }} />
         </>}
-        {(tab === 'claims' || tab === 'review') && <ClaimList claims={filtered} loading={busy} employee={employee} employees={allClaims.map((claim) => claim.employee_name)} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} employeeFilter={employeeFilter} setEmployeeFilter={setEmployeeFilter} onOpen={openDetail} onEdit={setEditor} onCreate={() => setEditor('new')} onSubmit={(claim) => void mutate(() => api.submit(user.id, claim.id, claim.version))} onDelete={(claim) => { if (window.confirm(`Delete draft “${claim.title}”? This will move it out of your active claims.`)) void mutate(() => api.remove(user.id, claim.id, claim.version)) }} onApprove={(claim) => void openDetail(claim)} />}
+        {(tab === 'claims' || tab === 'review') && <ClaimList claims={filtered} loading={busy || loadingData} employee={employee} employees={allClaims.map((claim) => claim.employee_name)} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} employeeFilter={employeeFilter} setEmployeeFilter={setEmployeeFilter} onOpen={openDetail} onEdit={setEditor} onCreate={() => setEditor('new')} onSubmit={(claim) => void mutate(() => api.submit(user.id, claim.id, claim.version))} onDelete={(claim) => { if (window.confirm(`Delete draft “${claim.title}”? This will move it out of your active claims.`)) void mutate(() => api.remove(user.id, claim.id, claim.version)) }} onApprove={(claim) => void openDetail(claim)} />}
       </section>
     </main>
     {detail && <DetailPanel detail={detail} user={user} users={users} busy={busy} onClose={() => setDetail(null)} onEdit={() => setEditor(detail)} onRefresh={() => void openDetail(detail)} onSubmit={() => void mutate(() => api.submit(user.id, detail.id, detail.version))} onDelete={() => { if (window.confirm(`Delete draft “${detail.title}”?`)) void mutate(() => api.remove(user.id, detail.id, detail.version)) }} onApprove={(amount, comment) => void mutate(() => api.approve(user.id, detail.id, detail.version, amount, comment))} onReject={(comment) => void mutate(() => api.reject(user.id, detail.id, detail.version, comment))} onPay={() => void mutate(() => api.markPaid(user.id, detail.id, detail.version))} />}
@@ -121,14 +149,14 @@ function App() {
 
 function greeting() { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
 function Avatar({ name, large = false }: { name: string; large?: boolean }) { return <span className={`avatar ${large ? 'avatar-large' : ''}`}>{name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span> }
-function Login({ users, loading, error, onChoose }: { users: User[]; loading: boolean; error: string; onChoose: (user: User) => void }) {
-  return <main className="login-shell"><div className="login-brand"><span className="brand-mark">n</span> napho<span className="brand-dot">.</span></div><section className="login-card"><div className="login-symbol"><ShieldCheck size={22}/></div><div className="eyebrow">NAPHO FINANCE</div><h1>Welcome to your workspace</h1><p>Choose a demo account to continue. Your view will be tailored to your role.</p>{error && <div className="alert-error">{error}</div>}<div className="demo-users">{loading ? <div className="loading-line">Loading demo accounts…</div> : users.map((user) => <button className="demo-user" key={user.id} onClick={() => onChoose(user)}><Avatar name={user.name} large/><span><strong>{user.name}</strong><small>{user.role === 'EMPLOYEE' ? 'Employee account' : 'Approver account'} · {user.email}</small></span><span className="demo-arrow">→</span></button>)}</div><div className="login-note"><span/> Demo access · No password required</div></section><footer>© {new Date().getFullYear()} Napho Finance <span>·</span> Reimbursement management</footer></main>
+function Login({ users, loading, busy, error, onChoose }: { users: User[]; loading: boolean; busy: boolean; error: string; onChoose: (user: User) => void }) {
+  return <main className="login-shell"><div className="login-brand"><span className="brand-mark">n</span> napho<span className="brand-dot">.</span></div><section className="login-card"><div className="login-symbol"><ShieldCheck size={22}/></div><div className="eyebrow">NAPHO FINANCE</div><h1>Welcome to your workspace</h1><p>Choose a demo account to continue. Your view will be tailored to your role.</p>{error && <div className="alert-error" role="alert">{error}</div>}<div className="demo-users">{loading ? <div className="loading-line">Loading demo accounts…</div> : users.map((user) => <button className="demo-user" key={user.id} disabled={busy} onClick={() => onChoose(user)}><Avatar name={user.name} large/><span><strong>{user.name}</strong><small>{user.role === 'EMPLOYEE' ? 'Employee account' : 'Approver account'} · {user.email}</small></span><span className="demo-arrow">{busy ? '…' : '→'}</span></button>)}</div><div className="login-note"><span/> Demo access · No password required</div></section><footer>© {new Date().getFullYear()} Napho Finance <span>·</span> Reimbursement management</footer></main>
 }
 
 function ClaimList(props: { claims: Claim[]; loading: boolean; employee: boolean; employees: string[]; query: string; setQuery: (value: string) => void; filter: ClaimStatus | 'ALL'; setFilter: (value: ClaimStatus | 'ALL') => void; employeeFilter: string; setEmployeeFilter: (value: string) => void; onOpen: (claim: Claim) => void; onEdit: (claim: Claim) => void; onCreate: () => void; onSubmit: (claim: Claim) => void; onDelete: (claim: Claim) => void; onApprove?: (claim: Claim) => void }) {
   const { claims, loading, employee, employees, query, setQuery, filter, setFilter, employeeFilter, setEmployeeFilter, onOpen, onEdit, onCreate, onSubmit, onDelete, onApprove } = props
   const employeeNames = [...new Set(employees)].sort()
-  return <div className="claims-section"><div className="section-heading list-heading"><div><h2>{employee ? 'Recent claims' : 'Reimbursement activity'}</h2><p>{employee ? 'Your submitted expenses and their latest status.' : 'Submitted requests and previously reviewed claims.'}</p></div><span className="count-pill">{claims.length} {claims.length === 1 ? 'claim' : 'claims'}</span></div><div className="list-toolbar"><label className="search-field"><Search size={17}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by title, ID or employee"/><kbd>⌘ K</kbd></label><select aria-label="Filter by status" value={filter} onChange={(e) => setFilter(e.target.value as ClaimStatus | 'ALL')}><option value="ALL">All statuses</option>{['DRAFT','SUBMITTED','APPROVED','REJECTED','PAID'].map((status) => <option value={status} key={status}>{statusLabels[status as ClaimStatus]}</option>)}</select>{!employee && <select aria-label="Filter by employee" value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)}><option value="ALL">All employees</option>{employeeNames.map((name) => <option value={name} key={name}>{name}</option>)}</select>}</div><div className="table-wrap"><table><thead><tr><th>{employee ? 'CLAIM' : 'EMPLOYEE / CLAIM'}</th><th>CATEGORY</th><th>EXPENSE DATE</th><th>AMOUNT</th><th>STATUS</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{loading && claims.length === 0 ? <tr><td colSpan={6}><div className="table-state"><span className="spinner"/> Loading claims…</div></td></tr> : claims.length === 0 ? <tr><td colSpan={6}><div className="empty-state"><div className="empty-icon"><FileText size={21}/></div><strong>{query || filter !== 'ALL' || employeeFilter !== 'ALL' ? 'No matching claims' : employee ? 'No claims yet' : 'Nothing needs review'}</strong><p>{query || filter !== 'ALL' || employeeFilter !== 'ALL' ? 'Try adjusting your search or filters.' : employee ? 'Create a claim to start tracking your work expenses.' : 'New submitted claims will appear here.'}</p>{employee && !query && filter === 'ALL' && <button className="button button-primary button-small" onClick={onCreate}><FilePlus2 size={15}/> Create your first claim</button>}</div></td></tr> : claims.map((claim) => <tr key={claim.id}><td><button className="claim-title" onClick={() => onOpen(claim)}><span className="claim-doc"><FileText size={16}/></span><span><strong>{claim.title}</strong><small>CLM-{String(claim.id).padStart(4, '0')}{!employee && ` · ${claim.employee_name}`}</small></span></button></td><td><span className="category-label">{claim.category.toLowerCase()}</span></td><td>{dateLabel(claim.expense_date)}</td><td className="amount-cell">{money(claim.amount_paise)}{claim.approved_amount_paise !== null && claim.approved_amount_paise < claim.amount_paise && <small className="partial-hint">{money(claim.approved_amount_paise)} approved</small>}</td><td><StatusBadge status={claim.status}/></td><td><div className="row-actions">{employee && claim.status === 'DRAFT' && <><button className="action-link" onClick={() => onEdit(claim)}>Edit</button><button className="action-link" onClick={() => onSubmit(claim)}>Submit</button></>}{employee && claim.status === 'REJECTED' && <button className="action-link" onClick={() => onEdit(claim)}>Correct</button>}{!employee && onApprove && claim.status === 'SUBMITTED' && <button className="action-link" onClick={() => onApprove(claim)}>Review</button>}<button className="more-button" aria-label={`View ${claim.title}`} onClick={() => onOpen(claim)}>···</button>{employee && claim.status === 'DRAFT' && <button className="more-button danger-more" title="Delete draft" onClick={() => onDelete(claim)}>×</button>}</div></td></tr>)}</tbody></table></div><div className="table-footer"><span>Showing <strong>{claims.length}</strong> {claims.length === 1 ? 'result' : 'results'}</span><span>Updated just now <i className="live-dot"/></span></div></div>
+  return <div className="claims-section"><div className="section-heading list-heading"><div><h2>{employee ? 'Recent claims' : 'Reimbursement activity'}</h2><p>{employee ? 'Your submitted expenses and their latest status.' : 'Submitted requests and previously reviewed claims.'}</p></div><span className="count-pill">{claims.length} {claims.length === 1 ? 'claim' : 'claims'}</span></div><div className="list-toolbar"><label className="search-field"><Search size={17}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by title, ID or employee"/><kbd>⌘ K</kbd></label><select aria-label="Filter by status" value={filter} onChange={(e) => setFilter(e.target.value as ClaimStatus | 'ALL')}><option value="ALL">All statuses</option>{['DRAFT','SUBMITTED','APPROVED','REJECTED','PAID'].map((status) => <option value={status} key={status}>{statusLabels[status as ClaimStatus]}</option>)}</select>{!employee && <select aria-label="Filter by employee" value={employeeFilter} onChange={(e) => setEmployeeFilter(e.target.value)}><option value="ALL">All employees</option>{employeeNames.map((name) => <option value={name} key={name}>{name}</option>)}</select>}</div><div className="table-wrap"><table><thead><tr><th>{employee ? 'CLAIM' : 'EMPLOYEE / CLAIM'}</th><th>CATEGORY</th><th>EXPENSE DATE</th><th>AMOUNT</th><th>STATUS</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{loading && claims.length === 0 ? <tr><td colSpan={6}><div className="table-state"><span className="spinner"/> Loading claims…</div></td></tr> : claims.length === 0 ? <tr><td colSpan={6}><div className="empty-state"><div className="empty-icon"><FileText size={21}/></div><strong>{query || filter !== 'ALL' || employeeFilter !== 'ALL' ? 'No matching claims' : employee ? 'No claims yet' : 'Nothing needs review'}</strong><p>{query || filter !== 'ALL' || employeeFilter !== 'ALL' ? 'Try adjusting your search or filters.' : employee ? 'Create a claim to start tracking your work expenses.' : 'New submitted claims will appear here.'}</p>{employee && !query && filter === 'ALL' && <button className="button button-primary button-small" onClick={onCreate}><FilePlus2 size={15}/> Create your first claim</button>}</div></td></tr> : claims.map((claim) => <tr key={claim.id}><td><button className="claim-title" onClick={() => onOpen(claim)}><span className="claim-doc"><FileText size={16}/></span><span><strong>{claim.title}</strong><small>CLM-{String(claim.id).padStart(4, '0')}{!employee && ` · ${claim.employee_name}`}</small></span></button></td><td><span className="category-label">{claim.category.toLowerCase()}</span></td><td>{dateLabel(claim.expense_date)}</td><td className="amount-cell">{money(claim.amount_paise)}{claim.approved_amount_paise !== null && claim.approved_amount_paise < claim.amount_paise && <small className="partial-hint">{money(claim.approved_amount_paise)} approved</small>}</td><td><StatusBadge status={claim.status}/></td><td><div className="row-actions">{employee && claim.status === 'DRAFT' && <><button className="action-link" onClick={() => onEdit(claim)}>Edit</button><button className="action-link" disabled={loading} onClick={() => onSubmit(claim)}>Submit</button></>}{employee && claim.status === 'REJECTED' && <button className="action-link" onClick={() => onEdit(claim)}>Correct</button>}{!employee && onApprove && claim.status === 'SUBMITTED' && <button className="action-link" onClick={() => onApprove(claim)}>Review</button>}<button className="more-button" aria-label={`View ${claim.title}`} onClick={() => onOpen(claim)}>···</button>{employee && claim.status === 'DRAFT' && <button className="more-button danger-more" title="Delete draft" disabled={loading} onClick={() => onDelete(claim)}>×</button>}</div></td></tr>)}</tbody></table></div><div className="table-footer"><span>Showing <strong>{claims.length}</strong> {claims.length === 1 ? 'result' : 'results'}</span><span>Updated just now <i className="live-dot"/></span></div></div>
 }
 
 function StatusBadge({ status }: { status: ClaimStatus }) { return <span className={`status-badge status-${status.toLowerCase()}`}><i/>{statusLabels[status]}</span> }
