@@ -20,6 +20,7 @@ Build an employee reimbursement application with a React, Vite and TypeScript fr
 
 - Keep routes thin: parse HTTP input, resolve dependencies, call a service, and translate domain errors into stable HTTP responses. Put transactional workflows and permission checks in service functions.
 - Use SQLAlchemy sessions through a consistent dependency. Commit the claim mutation and its `ClaimEvent` together; roll back both on failure.
+- Use auto-incrementing integer primary keys for Users, Claims and ClaimEvents. Do not use UUID identifiers.
 - Enable SQLite foreign-key checks with `PRAGMA foreign_keys=ON` on every database connection. `ClaimEvent.claim_id` must reference a retained claim row without delete cascade.
 - Claims include required `expense_date`, optional `merchant`, and nullable `deleted_at`. Draft deletion is soft deletion: set `deleted_at`, append `DELETED`, retain the claim and all events, and hide it from normal reads. Never modify a deleted claim or physically delete a claim/event.
 - On REJECTED → SUBMITTED resubmission, preserve all events, set `submitted_at`, clear `reviewed_at`, increment `version`, and append `RESUBMITTED`. Editing a rejected claim leaves it REJECTED.

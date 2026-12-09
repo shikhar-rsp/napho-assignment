@@ -77,7 +77,7 @@ Backend tests use a temporary SQLite database and FastAPI `TestClient`, with dep
 
 ## 3. Data model
 
-Three primary entities are sufficient for the assignment. Use integer primary keys for SQLite simplicity; use explicit foreign keys and indexes. All timestamps are UTC. UUIDs could be substituted if public identifiers must be unguessable, but IDs are not authorization tokens.
+Three primary entities are sufficient for the assignment. All three use auto-incrementing integer primary keys; IDs are not authorization tokens. Use explicit foreign keys and indexes. All timestamps are UTC.
 
 ### Users
 
@@ -122,7 +122,7 @@ Relationships: `Claim.employee` references the owner; `Claim.events` is one-to-m
 | Column | Type | Rules / purpose |
 |---|---|---|
 | `id` | integer PK | Event identifier |
-| `claim_id` | FK → `claims.id` | Required; indexed; cascade deletion only for a draft removed by its owner |
+| `claim_id` | FK → `claims.id` | Required; indexed; restrictive reference to retained claim |
 | `actor_id` | FK → `users.id` | Required actor |
 | `event_type` | string/enum | `CREATED`, `UPDATED`, `SUBMITTED`, `APPROVED`, `REJECTED`, `RESUBMITTED`, `PAID`, `DELETED` |
 | `from_status` | nullable status | Null for creation; prior state for transitions |
@@ -150,7 +150,7 @@ All claim mutation endpoints require an `expected_version` in the body (or `If-M
 | Method/path | Access | Purpose |
 |---|---|---|
 | `GET /api/v1/health` | Public | Liveness check |
-| `GET /api/v1/me` | Any demo user | Current selected user's id, name and role; frontend role context |
+| `GET /api/v1/me` | Any demo user | Current selected user's integer id, name and role; frontend role context; requires `X-Demo-User-Id` |
 | `GET /api/v1/demo-users` | Local/demo only | List selectable seeded users (never use in production deployment) |
 
 ### Employee claims
@@ -255,4 +255,6 @@ Every other state/action pair is rejected with `409 invalid_transition`. `PAID` 
 7. Connect forms and lists to the API; surface loading/empty/error states, concurrency conflicts, rejection comments, partial amounts and paid status.
 8. Write README setup/demo instructions; run backend tests and frontend type/build checks; review API docs and end-to-end flow.
 
-The current task stops after architecture documentation; no application code is part of this phase.
+## 9. Foundation milestone scope
+
+The initial implementation milestone includes project setup, these three SQLAlchemy entities with auto-incrementing integer primary keys, Alembic initial migration, per-connection SQLite foreign-key enforcement, idempotent demo-user seeding, a health endpoint, and basic demo-user endpoints (`GET /api/v1/demo-users` and `GET /api/v1/me`). It does not implement claim creation, editing, deletion, submission, approval, rejection, payment, or other claim workflow endpoints. Apply schema changes with `alembic upgrade head`; do not call `Base.metadata.create_all()` in application startup.
