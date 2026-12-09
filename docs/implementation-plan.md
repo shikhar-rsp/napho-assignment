@@ -124,12 +124,13 @@ Relationships: `Claim.employee` references the owner; `Claim.events` is one-to-m
 | `id` | integer PK | Event identifier |
 | `claim_id` | FK → `claims.id` | Required; indexed; restrictive reference to retained claim |
 | `actor_id` | FK → `users.id` | Required actor |
-| `event_type` | string/enum | `CREATED`, `UPDATED`, `SUBMITTED`, `APPROVED`, `REJECTED`, `RESUBMITTED`, `PAID`, `DELETED` |
+| `action` | string/enum | `CLAIM_CREATED`, `CLAIM_UPDATED`, `CLAIM_SUBMITTED`, `CLAIM_APPROVED`, `CLAIM_REJECTED`, `CLAIM_RESUBMITTED`, `CLAIM_PAID`, `DELETED` |
 | `from_status` | nullable status | Null for creation; prior state for transitions |
 | `to_status` | nullable status | Resulting state for transitions; null for ordinary draft edit if represented as metadata only |
 | `comment` | nullable text | Rejection reason or optional approver note; bounded length |
 | `amount_paise` | nullable integer | Snapshot of requested amount for create/edit/submit events when useful |
 | `approved_amount_paise` | nullable integer | Snapshot for approval events, including partial approvals |
+| `metadata` | nullable JSON | Additional event context such as changed fields |
 | `claim_version` | integer | Claim version produced by the transaction |
 | `created_at` | UTC datetime | UTC action time |
 
@@ -141,9 +142,9 @@ Configure `Claim.events` without ORM delete cascade (no `delete` or `delete-orph
 
 ## 4. API architecture
 
-Base path: `/api/v1`. JSON request and response schemas are explicit. Each request except health requires `X-Demo-User-Id`; the value selects a seeded active user. Missing/invalid identity returns `401`; inactive identity returns `401`. Role mismatch returns `403`. A user attempting to access a claim outside their authorization scope receives `404` to avoid disclosing another employee's claim existence.
+Canonical and only API base path: `/api/v1`. JSON request and response schemas are explicit. Every request except health and the local demo-user selector requires `X-Demo-User-Id`; the value selects a seeded active user. Missing/invalid identity returns `401`; inactive identity returns `401`. Role mismatch returns `403`. A user attempting to access a claim outside their authorization scope receives `404` to avoid disclosing another employee's claim existence.
 
-All claim mutation endpoints require an `expected_version` in the body (or `If-Match` header; choose one convention consistently, recommendation: body field for clarity in the assignment). A version mismatch returns `409 Conflict` with code `stale_version`, current version and message. Domain/state conflicts also return `409`; validation errors return `422` with field details. Responses include the current claim `version` so the UI can submit the next expected version.
+All mutations of an existing claim require an `expected_version` in the JSON body. Claim creation does not require one and starts at version 1. A version mismatch returns `409 Conflict` with code `stale_version`, current version and message. Domain/state conflicts also return `409`; validation errors return `422` with field details. Responses include the current claim `version` so the UI can submit the next expected version.
 
 ### Identity and reference data
 
@@ -158,43 +159,46 @@ All claim mutation endpoints require an `expected_version` in the body (or `If-M
 | Method/path | Access | Purpose / key request fields |
 |---|---|---|
 | `GET /api/v1/claims/mine?status=&limit=&cursor=` | Employee | Own active claims; optional status filter, stable pagination |
+| `GET /api/v1/claims?status=&limit=&cursor=` | Employee or approver | Employees receive their own claims; approvers receive submitted claims by default |
 | `POST /api/v1/claims` | Employee | Create draft; `title`, `category`, `description`, `expense_date` (`YYYY-MM-DD`), optional `merchant`, `amount` (decimal rupees string); initial `expected_version` omitted because new version is 1 |
 | `GET /api/v1/claims/{claim_id}` | Owner; approver if submitted or previously reviewed | Active claim details plus permitted event history; deleted claims are excluded and return 404 |
+| `GET /api/v1/claims/{claim_id}/events` | Owner; approver if submitted or previously reviewed | Permitted append-only event history |
 | `PATCH /api/v1/claims/{claim_id}` | Owner, DRAFT or REJECTED | Edit `title`, `category`, `description`, `expense_date`, `merchant`, and/or `amount`; include `expected_version`; rejected edit keeps status REJECTED until explicit resubmission |
-| `DELETE /api/v1/claims/{claim_id}` | Owner, DRAFT only | Soft-delete draft; version-checked; set `deleted_at`, increment version, record `DELETED`; retain claim and all events |
-| `POST /api/v1/claims/{claim_id}/submit` | Owner, DRAFT or REJECTED | Explicit submit/resubmit; include `expected_version`; event is `SUBMITTED` or `RESUBMITTED` |
+| `DELETE /api/v1/claims/{claim_id}` | Owner, DRAFT only | Body contains `expected_version`; soft-delete draft, set `deleted_at`, increment version, record `DELETED`; retain claim and all events |
+| `POST /api/v1/claims/{claim_id}/submit` | Owner, DRAFT or REJECTED | Explicit submit/resubmit; include `expected_version`; event is `CLAIM_SUBMITTED` or `CLAIM_RESUBMITTED` |
 
 ### Approver workflow
 
 | Method/path | Access | Purpose / key request fields |
 |---|---|---|
-| `GET /api/v1/approvals?status=SUBMITTED&limit=&cursor=` | Approver | Submitted inbox; optional reviewed-history filters |
-| `POST /api/v1/claims/{claim_id}/approve` | Approver, SUBMITTED | `expected_version`, `approved_amount` as rupee decimal string, optional comment; must be >0 and <= request |
+| `GET /api/v1/approvals?status=SUBMITTED&limit=&cursor=` | Approver | Submitted inbox by default; status filters other than SUBMITTED are limited to claims this approver reviewed |
+| `POST /api/v1/claims/{claim_id}/approve` | Approver, SUBMITTED | `expected_version`, optional `approved_amount` rupee decimal string, optional comment; omitted amount approves full requested amount; provided amount must be >0 and <= request |
 | `POST /api/v1/claims/{claim_id}/reject` | Approver, SUBMITTED | `expected_version`, required nonblank `comment` with max length |
-| `POST /api/v1/claims/{claim_id}/mark-paid` | Approver, APPROVED | `expected_version`, optional payment reference/comment; record `PAID` event |
-| `GET /api/v1/approvals/history?limit=&cursor=` | Approver | Claims previously reviewed by this approver, with status/outcome and event summaries |
+| `POST /api/v1/claims/{claim_id}/mark-paid` | Approver, APPROVED | `expected_version`, optional comment; record `CLAIM_PAID` event |
+| `POST /api/v1/claims/{claim_id}/pay` | Approver, APPROVED | Mark paid; requires `expected_version` |
+| `GET /api/v1/approvals/history?limit=&cursor=` | Approver | Claims previously reviewed by this approver, with status and outcome; permitted event history is available from the claim detail endpoint |
 
-Approver detail/history access is limited to claims the approver previously reviewed or currently submitted for review. To implement this without a fourth entity, determine review association from `ClaimEvents.actor_id` on APPROVED/REJECTED events. Since this simple model lacks claim assignment, all approvers can see the submitted inbox; after a review, the acting approver can see that claim in their history. The requirement says “approvers” may view previously reviewed claims, which could mean all approvers see all historical reviews; implementation should settle whether it is per-approver or global. Recommended default: per-approver history, with events visible in claim details to the owner and authorized approvers.
+Approver detail/history access is limited to claims the approver previously reviewed or currently submitted for review. Review association is determined from `ClaimEvents.actor_id` on `CLAIM_APPROVED`/`CLAIM_REJECTED` events. All approvers can see the submitted inbox; after a review, the acting approver can see that claim in their history. History is per-approver, with events visible in claim details to the owner and authorized approvers.
 
 ### Response shape
 
-Create/update request schemas must accept the required `expense_date` and optional `merchant` (create requires expense_date; update may omit unchanged fields, and merchant may be explicitly cleared with null). Claim response schemas include `expense_date` and `merchant` along with `id`, owner display name as permitted, `title`, `category`, `description`, `amount_paise`, formatted `amount_rupees` string, `currency`, `status`, optional `approved_amount_paise` and formatted approved amount, `submitted_at`, `reviewed_at`, `paid_at`, `created_at`, `updated_at`, and `version`. Do not return `deleted_at` in normal claim responses because deleted claims are not returned; deletion service/event handling retains it internally. Detail responses include permitted event history; list responses omit events. A consistent envelope may be used, but avoid unnecessary nesting. Errors should have a stable shape such as `{ "detail": { "code": "stale_version", "message": "...", "current_version": 3 } }`.
+Create/update request schemas accept the required `expense_date` and optional `merchant` (create requires expense_date; update may omit unchanged fields, and merchant may be explicitly cleared with null). Claim responses include `id`, `employee_id`, `employee_name`, `title`, `category`, `description`, `expense_date`, `merchant`, `amount_paise`, formatted `amount_rupees`, `currency` (`INR`), `status`, optional `approved_amount_paise` and formatted approved amount, `submitted_at`, `reviewed_at`, `paid_at`, `created_at`, `updated_at`, `version`, and `deleted_at` (null while active). DELETE returns the claim ID, status, populated `deleted_at`, and incremented version. Detail responses include permitted event history; list responses omit events. Event responses expose `action`, statuses, comment, `metadata`, `claim_version`, and timestamp. Errors should have a stable shape such as `{ "detail": { "code": "stale_version", "message": "...", "current_version": 3 } }`.
 
 ## 5. Claim lifecycle and transitions
 
 | Current state | Action | Next state | Actor | Conditions and event |
 |---|---|---|---|---|
-| — | Create | DRAFT | Owner employee | Valid claim data; `CREATED` event; version 1 |
-| DRAFT | Edit | DRAFT | Owner employee | Version matches; editable fields valid; `UPDATED` event; version +1 |
-| DRAFT | Submit | SUBMITTED | Owner employee | Required fields complete; `SUBMITTED` event; set submitted timestamp; version +1 |
+| — | Create | DRAFT | Owner employee | Valid claim data; `CLAIM_CREATED` event; version 1 |
+| DRAFT | Edit | DRAFT | Owner employee | Version matches; editable fields valid; `CLAIM_UPDATED` event; version +1 |
+| DRAFT | Submit | SUBMITTED | Owner employee | Required fields complete; `CLAIM_SUBMITTED` event; set submitted timestamp; version +1 |
 | DRAFT | Delete | Soft-deleted | Owner employee | Version matches; `DELETED` event; never hard-delete historical event data |
-| SUBMITTED | Approve | APPROVED | Approver | Version matches; approved amount in `(0, requested]`; optional comment; set reviewed time; `APPROVED` event; version +1 |
-| SUBMITTED | Reject | REJECTED | Approver | Version matches; nonblank explanation required; set reviewed time; `REJECTED` event; version +1 |
-| REJECTED | Edit | REJECTED | Owner employee | Version matches; edit claim fields; preserve prior rejection event/comment; `UPDATED` event; version +1 |
-| REJECTED | Resubmit | SUBMITTED | Owner employee | Version matches; valid corrected claim; preserve all earlier events/comments; set new `submitted_at`, clear `reviewed_at`; `RESUBMITTED` event; version +1 |
-| APPROVED | Mark paid | PAID | Approver | Version matches; set paid time; `PAID` event; version +1 |
+| SUBMITTED | Approve | APPROVED | Approver | Version matches; amount defaults to requested or is in `(0, requested]`; optional comment; set reviewed time; `CLAIM_APPROVED` event; version +1 |
+| SUBMITTED | Reject | REJECTED | Approver | Version matches; nonblank explanation required; set reviewed time; `CLAIM_REJECTED` event; version +1 |
+| REJECTED | Edit | REJECTED | Owner employee | Version matches; edit claim fields; preserve prior rejection event/comment; `CLAIM_UPDATED` event; version +1 |
+| REJECTED | Resubmit | SUBMITTED | Owner employee | Version matches; valid corrected claim; preserve all earlier events/comments; set new `submitted_at`, clear `reviewed_at`; `CLAIM_RESUBMITTED` event; version +1 |
+| APPROVED | Mark paid | PAID | Approver | Version matches; set paid time; `CLAIM_PAID` event; version +1 |
 
-Every other state/action pair is rejected with `409 invalid_transition`. `PAID` and soft-deleted claims are terminal. Approval amount is immutable after approval; payment marking does not change it. Editing a REJECTED claim records `UPDATED`, increments version, and leaves status REJECTED; only the explicit submit endpoint resubmits. Resubmission preserves earlier rejection and review events/comments. Do not add direct APPROVED → REJECTED or REJECTED → APPROVED shortcuts.
+Every other state/action pair is rejected with `409 invalid_transition`. `PAID` and soft-deleted claims are terminal. Approval amount is immutable after approval; payment marking does not change it. Editing a REJECTED claim records `CLAIM_UPDATED`, increments version, and leaves status REJECTED; only the explicit submit endpoint resubmits. Resubmission preserves earlier rejection and review events/comments. Do not add direct APPROVED → REJECTED or REJECTED → APPROVED shortcuts.
 
 ## 6. Business validation and edge cases
 
@@ -210,8 +214,9 @@ Every other state/action pair is rejected with `409 invalid_transition`. `PAID` 
 ### Claim data and money
 
 - Trim text; reject blank title/category/description and enforce maximum lengths to avoid unusable records and oversized payloads.
-- Use a fixed supported category list or a documented free-form category rule; choose fixed categories for validation consistency, with `OTHER` available.
-- Accept amount as a decimal string with at most two fractional digits. Reject negative, zero, NaN, infinity, excess precision and values beyond a documented configured maximum. Convert with `Decimal` to exact integer paise.
+- Use the fixed supported categories `TRAVEL`, `MEALS`, `SUPPLIES`, and `OTHER` for validation consistency.
+- Accept amount as a decimal rupee string with at most two fractional digits. Reject negative, zero, NaN, infinity, excess precision and values beyond the configurable maximum `MAX_CLAIM_AMOUNT_PAISE` (default ₹1,000,000). Convert with `Decimal` to exact integer paise.
+- Reject an `expense_date` later than the current UTC date at create/update validation and again before submission.
 - Ensure approval amount is positive, has at most two decimal places and does not exceed requested amount. Partial approvals must store both requested and approved values; never overwrite the requested amount.
 - Reject empty/whitespace-only rejection reason. Define a reasonable maximum length and return it to employee in claim detail.
 - Avoid accepting binary float JSON numbers for money if the API can use a rupee string; if numeric input is chosen, parse its JSON representation safely into `Decimal` and test precision boundaries.
@@ -240,7 +245,7 @@ Every other state/action pair is rejected with `409 invalid_transition`. `PAID` 
 2. **SQLite concurrency is limited.** Optimistic version checking protects logical stale writes, but SQLite serializes writers and can emit `database is locked`; use short transactions, a busy timeout, and map only genuine version conflicts to stale-version errors. Keep the database layer portable enough to move to PostgreSQL later.
 3. **Approval history ownership is underspecified.** The three-entity design has no assignment table. This plan uses event actor IDs for per-approver history and exposes the common pending queue to all approvers. Confirm whether review history should be global to all approvers; either policy can be implemented without another primary entity.
 4. **Claim deletion and audit retention.** Draft deletion is definitively soft deletion: set `deleted_at`, append `DELETED`, and retain claim/event rows. No physical delete or cascade is supported.
-5. **Amount limits/categories are absent from prompt.** Implement configurable maximum amount and an explicit category enum with `OTHER`; document values in README rather than hiding assumptions in UI. Do not create unsupported policy such as receipt requirements or spending caps by category.
+5. **Amount limits/categories.** The maximum amount is configurable through `MAX_CLAIM_AMOUNT_PAISE` (default ₹1,000,000); accepted categories are `TRAVEL`, `MEALS`, `SUPPLIES`, and `OTHER`. No receipt requirements or category-specific spending caps are added.
 6. **Resubmission semantics.** Use the existing REJECTED claim, preserving all event history, and require an explicit resubmit action. On resubmission, set `submitted_at`, clear `reviewed_at`, increment version, and append `RESUBMITTED`; rejected edits alone remain REJECTED.
 7. **Migration and seed behavior.** Alembic should create/update schema; local setup should have a documented migration and seed command. Tests must create an isolated schema and deterministic users.
 
@@ -255,6 +260,8 @@ Every other state/action pair is rejected with `409 invalid_transition`. `PAID` 
 7. Connect forms and lists to the API; surface loading/empty/error states, concurrency conflicts, rejection comments, partial amounts and paid status.
 8. Write README setup/demo instructions; run backend tests and frontend type/build checks; review API docs and end-to-end flow.
 
-## 9. Foundation milestone scope
+## 9. Implementation milestones
 
-The initial implementation milestone includes project setup, these three SQLAlchemy entities with auto-incrementing integer primary keys, Alembic initial migration, per-connection SQLite foreign-key enforcement, idempotent demo-user seeding, a health endpoint, and basic demo-user endpoints (`GET /api/v1/demo-users` and `GET /api/v1/me`). It does not implement claim creation, editing, deletion, submission, approval, rejection, payment, or other claim workflow endpoints. Apply schema changes with `alembic upgrade head`; do not call `Base.metadata.create_all()` in application startup.
+The project foundation includes these three SQLAlchemy entities with auto-incrementing integer primary keys, Alembic migrations, per-connection SQLite foreign-key enforcement, idempotent demo-user seeding, a health endpoint, and basic demo-user endpoints (`GET /api/v1/demo-users` and `GET /api/v1/me`).
+
+The backend workflow milestone adds the documented employee and approver endpoints, request/response schemas, service-layer validation and authorization, version checks, and append-only transactional event history. Claim creation starts at version 1 without an `expected_version`; every mutation of an existing claim requires it. Claim workflows carry `expense_date`, optional `merchant`, and `deleted_at` through schemas and response contracts. The frontend remains a scaffold; dashboard implementation is a later phase. Apply schema changes with `alembic upgrade head`; do not call `Base.metadata.create_all()` in application startup.

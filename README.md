@@ -1,6 +1,6 @@
 # Napho Reimbursement Management System
 
-Initial project foundation for the employee reimbursement assignment. The backend provides SQLite persistence, typed SQLAlchemy models and Pydantic schemas, an Alembic initial migration, deterministic demo users, health and user endpoints, and a reusable database session dependency. The frontend is a minimal React + Vite + TypeScript scaffold; no dashboard or claim workflows are implemented yet.
+Napho's reimbursement assignment. The backend provides SQLite persistence, typed SQLAlchemy models and Pydantic schemas, Alembic migrations, deterministic demo users, health/user endpoints, and employee and approver claim workflows. The frontend remains a minimal React + Vite + TypeScript scaffold; the dashboard is not implemented yet.
 
 ## Requirements
 
@@ -32,6 +32,8 @@ The migration creates `backend/napho.db`; the application seeds these demo users
 
 The IDs select a demo identity only; there is no real authentication. `GET /api/v1/demo-users` lists available identities. `GET /api/v1/me` resolves the selected identity and requires the `X-Demo-User-Id` header. Health check: `GET http://127.0.0.1:8000/api/v1/health`. OpenAPI docs: `http://127.0.0.1:8000/docs`.
 
+The API uses `/api/v1` as its only route prefix. `GET /api/v1/claims` is role-aware, `GET /api/v1/claims/{id}/events` returns permitted audit history, and `POST /api/v1/claims/{id}/pay` marks an approved claim paid. Money requests use rupee decimal strings (for example, `"125.50"`) and are stored as integer paise. The maximum request amount defaults to ₹1,000,000 and is configurable with `MAX_CLAIM_AMOUNT_PAISE`.
+
 To seed demo users explicitly after applying migrations:
 
 ```bash
@@ -59,4 +61,4 @@ Vite serves the scaffold at `http://127.0.0.1:5173`.
 - SQLAlchemy and Pydantic schemas for the specified entities.
 - Alembic owns schema creation; apply migrations with `alembic upgrade head` before starting the API.
 - App startup seeds demo users idempotently. Reusable `get_db` SQLAlchemy session dependency and `X-Demo-User-Id` identity dependency support the basic user endpoint.
-- Claim workflow endpoints and dashboard are not implemented in this milestone.
+- The frontend dashboard is not implemented in this milestone.

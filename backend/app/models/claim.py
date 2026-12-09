@@ -1,5 +1,5 @@
 from datetime import date, datetime, timezone
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import Enum as SAEnum
 
@@ -28,6 +28,7 @@ class Claim(Base):
     amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     approved_amount_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
     expense_date: Mapped[date] = mapped_column(Date, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), default="INR", server_default=text("'INR'"), nullable=False)
     status: Mapped[ClaimStatus] = mapped_column(SAEnum(ClaimStatus, native_enum=False, length=20), default=ClaimStatus.DRAFT, nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
